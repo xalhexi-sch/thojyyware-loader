@@ -1,6 +1,9 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
@@ -11,41 +14,27 @@ namespace ThojyyLoader
         public string StagedDllPath { get; set; }
         public string StageDirectory { get; set; }
         public string LaunchDescription { get; set; }
+        public bool InjectorLaunched { get; set; }
     }
 
     /// <summary>
-    /// Post-auth hand-off: stage the patched DLL next to the session token,
-    /// then launch Unturned. The actual Mono injection stays with the user's
-    /// injector (which calls OfflineBootstrap.Install()); this class only
-    /// prepares files and starts the game.
+    /// Post-auth hand-off: stage the patched DLL next to the session token
+    /// (from an external file when present, otherwise from the copy embedded
+    /// in this exe), launch Unturned, then optionally start the configured
+    /// injector exe elevated. The injector itself (which calls
+    /// OfflineBootstrap.Install() via its MonoLoader) is user-supplied; this
+    /// class only prepares files and starts processes.
     /// </summary>
     internal static class SessionHandoff
     {
         public static HandoffResult StageAndLaunch(LoaderConfig config, AuthResult auth, string hwid)
         {
-            string dllPath = config.FindDllPath();
-            if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath))
-            {
-                throw new InvalidOperationException(
-                    "Patched DLL not found. Looked for: " + dllPath +
-                    " - set dllPath in loader.config.json or place SandboxMenu.Core.dll next to the loader.");
-            }
-
-            byte[] dllBytes = File.ReadAllBytes(dllPath);
-            if (dllBytes.Length < 4096 && Encoding.UTF8.GetString(dllBytes).StartsWith("version https://git-lfs", StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException(
-                    "That DLL is a Git LFS pointer file, not the real binary. " +
-                    "In the repo run: git lfs pull  (then re-try), or point dllPath at a built SandboxMenu.Core.dll.");
-            }
-
             string stageDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Thojyyware", "staged");
             Directory.CreateDirectory(stageDir);
 
-            string stagedDll = Path.Combine(stageDir, Path.GetFileName(dllPath));
-            File.Copy(dllPath, stagedDll, overwrite: true);
+            string stagedDll = StageCoreDll(config, stageDir, out string dllPath);
 
             File.WriteAllText(Path.Combine(stageDir, "session.txt"), auth.Token ?? "");
 
@@ -67,13 +56,95 @@ namespace ThojyyLoader
                 JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
 
             string launchDescription = LaunchGame(config);
+            string injectorDescription = LaunchInjector(config, out bool injectorLaunched);
+            if (!string.IsNullOrEmpty(injectorDescription))
+            {
+                launchDescription += " " + injectorDescription;
+            }
 
             return new HandoffResult
             {
                 StagedDllPath = stagedDll,
                 StageDirectory = stageDir,
                 LaunchDescription = launchDescription,
+                InjectorLaunched = injectorLaunched,
             };
+        }
+
+        private static string StageCoreDll(LoaderConfig config, string stageDir, out string sourceDescription)
+        {
+            string stagedDll = Path.Combine(stageDir, "SandboxMenu.Core.dll");
+            string dllPath = config.FindDllPath();
+
+            if (!string.IsNullOrEmpty(dllPath) && File.Exists(dllPath) && new FileInfo(dllPath).Length >= 4096)
+            {
+                File.Copy(dllPath, stagedDll, overwrite: true);
+                sourceDescription = dllPath;
+                return stagedDll;
+            }
+
+            // External file missing or an LFS pointer (will be tiny): fall back
+            // to the copy embedded at build time, when one was available.
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            string resourceName = assembly.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith("SandboxMenu.Core.dll", StringComparison.OrdinalIgnoreCase));
+            if (resourceName != null)
+            {
+                using (Stream input = assembly.GetManifestResourceStream(resourceName))
+                using (var output = new FileStream(stagedDll, FileMode.Create, FileAccess.Write))
+                {
+                    input.CopyTo(output);
+                }
+                sourceDescription = "embedded:" + resourceName;
+                return stagedDll;
+            }
+
+            if (!string.IsNullOrEmpty(dllPath) && File.Exists(dllPath))
+            {
+                throw new InvalidOperationException(
+                    "That DLL is a Git LFS pointer file, not the real binary. " +
+                    "In the repo run: git lfs pull (then re-try), or point dllPath at a built SandboxMenu.Core.dll, " +
+                    "or use a loader build with the DLL embedded.");
+            }
+
+            throw new InvalidOperationException(
+                "Patched DLL not found. Looked for: " + dllPath +
+                " - set dllPath in loader.config.json, place SandboxMenu.Core.dll next to the loader, " +
+                "or use a loader build with the DLL embedded.");
+        }
+
+        private static string LaunchInjector(LoaderConfig config, out bool launched)
+        {
+            launched = false;
+            string injectorPath = config.ResolvePath(config.InjectorExePath);
+            if (string.IsNullOrWhiteSpace(injectorPath))
+            {
+                return "";
+            }
+            if (!File.Exists(injectorPath))
+            {
+                return "Injector not found (injectorExePath): " + injectorPath + " - skipped.";
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(injectorPath)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                });
+                launched = true;
+                return "Injector launched elevated: " + injectorPath +
+                       ". Click Yes on the UAC prompt, wait for its injection-complete line, then press F2 in-game.";
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                return "Injector launch cancelled at the UAC prompt - skipped.";
+            }
+            catch (Exception ex)
+            {
+                return "Injector launch failed (" + ex.Message + ") - skipped.";
+            }
         }
 
         private static string LaunchGame(LoaderConfig config)

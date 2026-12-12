@@ -19,6 +19,13 @@
     <None Include="loader.config.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- Patched core DLL embedded when present next to the repo layout, so the
+         published exe is self-contained. Builds without it fall back to an
+         external SandboxMenu.Core.dll placed next to the exe. -->
+    <EmbeddedResource Include="..\..\patched\SandboxMenu.Core.dll"
+                      Condition="Exists('..\..\patched\SandboxMenu.Core.dll')">
+      <LogicalName>ThojyyLoader.Embedded.SandboxMenu.Core.dll</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

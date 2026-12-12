@@ -11,6 +11,8 @@ namespace ThojyyLoader
         public string UnturnedExePath { get; set; } = "";
         public bool LaunchViaSteam { get; set; } = true;
         public string SteamAppId { get; set; } = "304930";
+        /// <summary>Optional injector exe (e.g. ThojyyRE) launched elevated after login+game launch.</summary>
+        public string InjectorExePath { get; set; } = "";
 
         public string BaseDirectory { get; private set; }
 

@@ -180,7 +180,9 @@ namespace ThojyyLoader
                 SetStatus(
                     "Key accepted. " + handoff.LaunchDescription +
                     " Staged DLL: " + handoff.StagedDllPath +
-                    ". Now inject it with your injector (OfflineBootstrap.Install()).",
+                    (handoff.InjectorLaunched
+                        ? " Press F2 in-game once injection completes."
+                        : " Now inject it with your injector (OfflineBootstrap.Install()), then press F2 in-game."),
                     Color.DarkGreen);
             }
             catch (OperationCanceledException)

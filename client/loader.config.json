@@ -3,5 +3,6 @@
   "dllPath": "..\\patched\\SandboxMenu.Core.dll",
   "unturnedExePath": "",
   "launchViaSteam": true,
-  "steamAppId": "304930"
+  "steamAppId": "304930",
+  "injectorExePath": ""
 }
