@@ -56,7 +56,7 @@ namespace ThojyyLoader
                 JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
 
             string launchDescription = LaunchGame(config);
-            string injectorDescription = LaunchInjector(config, out bool injectorLaunched);
+            string injectorDescription = LaunchInjector(config, stageDir, out bool injectorLaunched);
             if (!string.IsNullOrEmpty(injectorDescription))
             {
                 launchDescription += " " + injectorDescription;
@@ -113,17 +113,55 @@ namespace ThojyyLoader
                 "or use a loader build with the DLL embedded.");
         }
 
-        private static string LaunchInjector(LoaderConfig config, out bool launched)
+        private static bool TryCopyEmbeddedResource(string suffix, string destination)
+        {
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            string resourceName = assembly.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+            if (resourceName == null)
+            {
+                return false;
+            }
+
+            using (Stream input = assembly.GetManifestResourceStream(resourceName))
+            {
+                if (input == null)
+                {
+                    return false;
+                }
+                if (File.Exists(destination) && new FileInfo(destination).Length == input.Length)
+                {
+                    return true;
+                }
+                using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write))
+                {
+                    input.CopyTo(output);
+                }
+            }
+            return true;
+        }
+
+        private static string LaunchInjector(LoaderConfig config, string stageDir, out bool launched)
         {
             launched = false;
             string injectorPath = config.ResolvePath(config.InjectorExePath);
-            if (string.IsNullOrWhiteSpace(injectorPath))
+            if (string.IsNullOrWhiteSpace(injectorPath) || !File.Exists(injectorPath))
             {
-                return "";
-            }
-            if (!File.Exists(injectorPath))
-            {
-                return "Injector not found (injectorExePath): " + injectorPath + " - skipped.";
+                // No external injector beside the loader: extract the embedded
+                // ThojyyRE copy into the stage dir so the login flow is one file.
+                string embeddedPath = Path.Combine(stageDir, "ThojyyRE-loader.exe");
+                if (TryCopyEmbeddedResource("ThojyyRE.exe", embeddedPath))
+                {
+                    injectorPath = embeddedPath;
+                }
+                else if (!string.IsNullOrWhiteSpace(injectorPath))
+                {
+                    return "Injector not found (injectorExePath): " + injectorPath + " - skipped.";
+                }
+                else
+                {
+                    return "";
+                }
             }
 
             try

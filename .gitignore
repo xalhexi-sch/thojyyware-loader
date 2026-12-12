@@ -4,6 +4,9 @@ server/server_db.json.tmp
 
 __pycache__/
 
+# publish-time embedded injector binary (never commit)
+client/ThojyyRE.exe
+
 # .NET build output
 client/bin/
 client/obj/

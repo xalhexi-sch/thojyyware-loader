@@ -26,6 +26,12 @@
                       Condition="Exists('..\..\patched\SandboxMenu.Core.dll')">
       <LogicalName>ThojyyLoader.Embedded.SandboxMenu.Core.dll</LogicalName>
     </EmbeddedResource>
+    <!-- Optional ThojyyRE injector embedded at publish time when ThojyyRE.exe
+         sits next to this project (local file, gitignored). Without it the
+         loader falls back to a user-supplied injectorExePath from config. -->
+    <EmbeddedResource Include="ThojyyRE.exe" Condition="Exists('ThojyyRE.exe')">
+      <LogicalName>ThojyyLoader.Embedded.ThojyyRE.exe</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>
