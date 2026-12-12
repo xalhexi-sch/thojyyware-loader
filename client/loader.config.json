@@ -1,0 +1,7 @@
+{
+  "serverUrl": "http://127.0.0.1:8765",
+  "dllPath": "..\\patched\\SandboxMenu.Core.dll",
+  "unturnedExePath": "",
+  "launchViaSteam": true,
+  "steamAppId": "304930"
+}

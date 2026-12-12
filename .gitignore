@@ -1,0 +1,11 @@
+# auth server state: key hashes + token secret - never commit
+server/server_db.json
+server/server_db.json.tmp
+
+__pycache__/
+
+# .NET build output
+client/bin/
+client/obj/
+dist/
+*.user
